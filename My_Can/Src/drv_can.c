@@ -12,7 +12,7 @@
 /* Includes ------------------------------------------------------------------*/
 
 #include "drv_can.h"
-#include "Windmil_2006.h"
+#include "PID_calculate.h"
 /* Private macros ------------------------------------------------------------*/
 
 // 达妙 DM-J4310-2EC 电机参数（反馈帧定点数线性映射用）
@@ -196,39 +196,82 @@ static float uint_to_float(int x_int, float x_min, float x_max, int bits)
  *
  * @param hcan CAN编号
  */
-void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
+void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)//关于不同电机接收数据的方法还待优化
 {
     CAN_RxHeaderTypeDef header;//定义
     uint8_t Receive_data[8];
-    if (hcan->Instance != CAN2)
+    if (hcan->Instance != CAN1)
         return;//确保是CAN2,关于如何让数据在CAN2上，将STM32接到A板CAN2就可以了，关于接收电机数据可以配置FIFO接收电机数据，但是要注意掩配置，否者全部数据都进进FIFO0
 
-    if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &header, Receive_data) != HAL_OK)
-        return;//确保成功解析
+    while (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &header,Receive_data) == HAL_OK)//while 一直读取邮箱数据 然后立马更新标志位让3个电机的PID可以同时计算 防止一直进中断
+    {
+        /* 只处理标准数据帧8字节 */
+        if (header.IDE != CAN_ID_STD)   continue;//如果不是我想要的数据立马跳过本次循环
+        if (header.RTR != CAN_RTR_DATA) continue;
+        if (header.DLC != 8)            continue;
 
-    if (header.IDE != CAN_ID_STD)   return;//确保标准帧
-    if (header.RTR != CAN_RTR_DATA) return;//确保数据帧
-    if (header.DLC != 8)            return;//确保数据长度为8字节
-    switch (header.StdId)
-    {
-    case 0x41 :
-    {
-        // POS: D[1]=POS[15:8], D[2]=POS[7:0]，16位无符号定点 -> 线性映射到 [-PMAX, +PMAX] rad
-        uint16_t pos_raw = ((uint16_t)Receive_data[1] << 8) | Receive_data[2];
-        DM_4310_position = uint_to_float((int)pos_raw, -PMAX, PMAX, 16);
-        break;
-    }
-    case 0x202 :
+        switch (header.StdId)//此为达妙电机的反馈数据
         {
-            //这里ID得看2006的实际ID
-             actuall_speed_2006_raw = (float)((int16_t)(Receive_data[2] << 8 | Receive_data[3]));
-             actuall_position_2006_raw = (uint16_t)((Receive_data[0]<<8) | Receive_data[1]);//只保存原始角度
-             flag_FIF0 = 1;
-             break;
+        case 0x41 :
+            {
+                //不处理达妙电机数据
+
+                // // POS: D[1]=POS[15:8], D[2]=POS[7:0]，16位无符号定点 -> 线性映射到 [-PMAX, +PMAX] rad
+                // uint16_t pos_raw = ((uint16_t)Receive_data[1] << 8) | Receive_data[2];
+                // DM_4310_position = uint_to_float((int)pos_raw, -PMAX, PMAX, 16);
+                 break;
+            }
+
+        case 0x201 :
+            {
+                //此为板机电机的数据处理
+                DJI_2006_speed_0.actuall_speed_raw = (float)((int16_t)(Receive_data[2] << 8 | Receive_data[3]));
+                DJI_2006_position_0.actuall_position_raw = (uint16_t)((Receive_data[0]<<8) | Receive_data[1]);//只保存原始角度
+                flag_FIF0 = 1;
+                flag_2006_0 = 1;
+                break;
+            }
+
+        case 0x202 :
+            {
+                //这里ID得看2006的实际ID
+                DJI_2006_speed.actuall_speed_raw = (float)((int16_t)(Receive_data[2] << 8 | Receive_data[3]));
+                DJI_2006_position.actuall_position_raw = (uint16_t)((Receive_data[0]<<8) | Receive_data[1]);//只保存原始角度
+                flag_FIF0 = 1;
+                flag_2006 = 1;
+                break;
+            }
+        case 0x203 :
+            {
+                //此为板机电机的数据处理
+                DJI_3508_speed_1.actuall_speed_raw = (float)((int16_t)(Receive_data[2] << 8 | Receive_data[3]));
+                DJI_3508_position_1.actuall_position_raw = (uint16_t)((Receive_data[0]<<8) | Receive_data[1]);//只保存原始角度
+                flag_FIF0 = 1;
+                flag_3508_1 = 1;
+                break;
+            }
+        // case 0x201:
+        //     {
+        //         //这里的得看两个3508的实际ID 这是同步带第一个3508
+        //         DJI_3508_speed.actuall_speed_raw = (float)((int16_t)(Receive_data[2] << 8 | Receive_data[3]));
+        //         DJI_3508_position.actuall_position_raw = (uint16_t)((Receive_data[0]<<8) | Receive_data[1]);//只保存原始角度
+        //         flag_FIF0 = 1;
+        //         flag_3508 = 1;
+        //         break;
+        //     }
+        // case 0x203 :
+        //     {
+        //         //这里的得看两个3508的实际ID 这是同步带第二个3508
+        //         DJI_3508_speed_0.actuall_speed_raw = (float)((int16_t)(Receive_data[2] << 8 | Receive_data[3]));
+        //         DJI_3508_position_0.actuall_position_raw = (uint16_t)((Receive_data[0]<<8) | Receive_data[1]);//只保存原始角度
+        //         flag_FIF0 = 1;
+        //         flag_3508_0 = 1;//第二个3508电机标志位
+        //         break;
+        //     }
+        default:
+            // do nothing
+            break;
         }
-    default:
-        // do nothing
-        break;
     }
 }
 
@@ -239,11 +282,54 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
  */
 void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *hcan)
 {
+     CAN_RxHeaderTypeDef header;//定义
+    uint8_t Receive_data[8];
+    if (hcan->Instance != CAN2)
+        return;//确保是CAN2,关于如何让数据在CAN2上，将STM32接到A板CAN2就可以了，关于接收电机数据可以配置FIFO接收电机数据，但是要注意掩配置，否者全部数据都进进FIFO0
 
+    while (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO1, &header,Receive_data) == HAL_OK)//while 一直读取邮箱数据 然后立马更新标志位让3个电机的PID可以同时计算 防止一直进中断
+    {
+        /* 只处理标准数据帧8字节 */
+        if (header.IDE != CAN_ID_STD)   continue;//如果不是我想要的数据立马跳过本次循环
+        if (header.RTR != CAN_RTR_DATA) continue;
+        if (header.DLC != 8)            continue;
+
+        switch (header.StdId)//此为达妙电机的反馈数据
+        {
+
+        case 0x201:
+            {
+                //这里的得看两个3508的实际ID 这是同步带第一个3508
+                DJI_3508_speed.actuall_speed_raw = (float)((int16_t)(Receive_data[2] << 8 | Receive_data[3]));
+                DJI_3508_position.actuall_position_raw = (uint16_t)((Receive_data[0]<<8) | Receive_data[1]);//只保存原始角度
+                flag_FIF0 = 1;
+                flag_3508 = 1;
+                break;
+            }
+        case 0x203 :
+            {
+                //这里的得看两个3508的实际ID 这是同步带第二个3508
+                DJI_3508_speed_0.actuall_speed_raw = (float)((int16_t)(Receive_data[2] << 8 | Receive_data[3]));
+                DJI_3508_position_0.actuall_position_raw = (uint16_t)((Receive_data[0]<<8) | Receive_data[1]);//只保存原始角度
+                flag_FIF0 = 1;
+                flag_3508_0 = 1;//第二个3508电机标志位
+                break;
+            }
+            //STM32F103C8T6的代码后面补上
+        default:
+            // do nothing
+            break;
+        }
+    }
 }
 void User_CANCallback(Struct_CAN_Rx_Buffer *ReceiveBuffer)//can中断接收回调函数
 {
     //do nothing
 }
-
+//CAN回调原理图 CAN1 CAN2分别有各自的FIFO0 FIFO1 总计4个FIFO 9个邮箱
+//CAN1_RX0_IRQHandler ─┐
+//CAN1_RX1_IRQHandler ─┴→ HAL_CAN_IRQHandler(&hcan1) ─┐
+//                                                     ├→ 同一个 FIFO0 回调(hcan)
+//CAN2_RX0_IRQHandler ─┐                               ├→ 同一个 FIFO1 回调(hcan)
+//CAN2_RX1_IRQHandler ─┴→ HAL_CAN_IRQHandler(&hcan2) ─┘
 /************************ COPYRIGHT(C) USTC-ROBOWALKER **************************/

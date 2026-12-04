@@ -1,0 +1,10 @@
+//
+// Created by 28416 on 2026/11/2.
+// 此为宏定义专用文件
+
+#ifndef DART_STAND_2027_DEFINE_FILES_H
+#define DART_STAND_2027_DEFINE_FILES_H
+
+#define PI 3.1415926f
+
+#endif //DART_STAND_2027_DEFINE_FILES_H

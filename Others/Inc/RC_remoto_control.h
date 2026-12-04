@@ -32,5 +32,9 @@ typedef struct RC_Ctl_t
     }key;
 }RC_Ctl_t;
 
+void RemoteDataProcess(volatile uint8_t *pData);//解析遥控器数据函数
+
 extern  RC_Ctl_t RC_CtrlData;
+extern volatile uint8_t flag_RC;
+extern volatile uint8_t RxData[18];
 #endif //OLD_DART_STAND_RC_REMOTO_CONTROL_H

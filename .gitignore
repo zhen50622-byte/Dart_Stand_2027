@@ -1,0 +1,26 @@
+# ===== IDE / 编辑器 =====
+.idea/
+.vscode/
+
+# ===== 构建输出 =====
+build/
+cmake-build-*/
+
+# ===== 编译产物 =====
+*.o
+*.obj
+*.d
+*.su
+*.elf
+*.bin
+*.hex
+*.map
+*.lst
+
+# ===== CubeMX 生成失败/被占用时留下的备份 =====
+*_save
+
+# ===== 杂项 =====
+*.log
+Thumbs.db
+desktop.ini

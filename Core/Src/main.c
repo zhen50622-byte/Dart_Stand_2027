@@ -31,8 +31,8 @@
 #include "drv_can.h"
 #include "vofa.h"
 #include "RC_remoto_control.h"
-#include "Windmil_2006.h"
-//达妙4310 电机上电默认位置不是0点
+#include "PID_calculate.h"
+#include "define_files.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -53,14 +53,34 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-RC_Ctl_t RC_CtrlData;
-uint8_t RxData[18] = {0};//接收遥控器数据的数,单缓冲区
-uint8_t flag_RC = 0;//远程遥控相关的标志位
-float DM_4310_position = 0.0f;//大风车达妙电机的位置
-uint8_t Windmill_flag = 0;//大风车的状态机变量
-uint32_t t0 = 0;//计时的变量
-float Windmill_Target = 0.0f;//4310 位置目标的变量
+
 //uint8_t flag_FIF0 = 0;//收到新帧后再处理角度,暂时设置一个变量
+
+uint8_t Servo_Data_0[15] = {
+  '#', '0', '0', '0', 'P', '1', '0', '0', '0', 'T', '1', '0', '0', '0', '!'
+};
+uint8_t Servo_Data_0_2[15] = {
+  '#', '0', '0', '0', 'P', '0', '5', '0', '0', 'T', '1', '0', '0', '0', '!'
+};
+uint8_t Servo_Data_1[15] = {
+  '#', '0', '0', '1', 'P', '1', '0', '0', '0', 'T', '1', '0', '0', '0', '!'
+};
+uint8_t Servo_Data_2[15] = {
+  '#', '0', '0', '2', 'P', '1', '0', '0', '0', 'T', '1', '0', '0', '0', '!'
+};
+uint8_t Servo_Data_2_2[15] = {
+  '#', '0', '0', '2', 'P', '0', '0', '0', '0', 'T', '1', '0', '0', '0', '!'
+};
+
+uint8_t Servo_temple_1[11] = {
+  '#', '0', '0', '0', 'P', 'I', 'D', '0', '0', '1', '!'
+};
+uint8_t Servo_temple_2[11] = {
+  '#', '0', '0', '0', 'P', 'I', 'D', '0', '0', '2', '!'
+};
+uint8_t Change_Mode_CW[10] = {'#', '0', '0', '0', 'P', 'M', 'O', 'D', '1', '!'};
+uint8_t Change_Mode_CCW[10] = {'#', '0', '0', '0', 'P', 'M', 'O', 'D', '2', '!'};
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -72,61 +92,21 @@ void MX_FREERTOS_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-void RemoteDataProcess(uint8_t *pData)//解析数据
-{
-  if(pData == NULL)
-  {
-    return;
-  }
 
-  RC_CtrlData.rc.ch0 = ((int16_t)pData[0] | ((int16_t)pData[1] << 8)) & 0x07FF;
-  RC_CtrlData.rc.ch1 = (((int16_t)pData[1] >> 3) | ((int16_t)pData[2] << 5))
-& 0x07FF;
-  RC_CtrlData.rc.ch2 = (((int16_t)pData[2] >> 6) | ((int16_t)pData[3] << 2) |
-                       ((int16_t)pData[4] << 10)) & 0x07FF;
-  RC_CtrlData.rc.ch3 = (((int16_t)pData[4] >> 1) | ((int16_t)pData[5]<<7)) &
-0x07FF;
-
-  RC_CtrlData.rc.s1 = ((pData[5] >> 4) & 0x000C) >> 2;
-  RC_CtrlData.rc.s2 = ((pData[5] >> 4) & 0x0003);
-
-  RC_CtrlData.mouse.x = ((int16_t)pData[6]) | ((int16_t)pData[7] << 8);
-  RC_CtrlData.mouse.y = ((int16_t)pData[8]) | ((int16_t)pData[9] << 8);
-  RC_CtrlData.mouse.z = ((int16_t)pData[10]) | ((int16_t)pData[11] << 8);
-
-  RC_CtrlData.mouse.press_l = pData[12];
-  RC_CtrlData.mouse.press_r = pData[13];
-
-  RC_CtrlData.key.v = ((int16_t)pData[14]);// | ((int16_t)pData[15] << 8); ;//上拨最小，下拨最大
-  RC_CtrlData.rc.dial = pData[16] | (pData[17] << 8);//上拨最小，下拨最大
-  //your control code ….
-  if (RC_CtrlData.rc.ch3>1024)//向上拨摇杆，
-  {
-    flag_RC=1;
-  }
-  else if (RC_CtrlData.rc.ch3<1024)//向下拨摇杆
-  {
-    flag_RC=0;
-  }
-  else
-  {
-    //do nothing
-  }
-}
 //重写串口空闲中断
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 {
   if(huart==&huart1)
   {
-    uint8_t*pData=RxData;
     if (Size==18)//判断是否接收的是完整的数据据
     {
-      RemoteDataProcess(pData);
+      RemoteDataProcess(RxData);
     }
-    HAL_UARTEx_ReceiveToIdle_DMA(&huart1, RxData, 18);//持续接收数据
-    __HAL_DMA_DISABLE_IT(&hdma_usart1_rx,DMA_IT_HT);
+    HAL_UARTEx_ReceiveToIdle_DMA(&huart1, (uint8_t*)RxData, 18);//持续接收数据
+    __HAL_DMA_DISABLE_IT(&hdma_usart1_rx,DMA_IT_HT);//关掉半字节触发中断
   }
 }
+
 /* USER CODE END 0 */
 
 /**
@@ -164,37 +144,79 @@ int main(void)
   MX_TIM5_Init();
   MX_USART1_UART_Init();
   MX_UART7_Init();
+  MX_TIM4_Init();
+  MX_USART6_UART_Init();
   /* USER CODE BEGIN 2 */
 
-  //CAN2初始化代码
-  CAN_Init(&hcan2,User_CANCallback);//初始化CN2 准备使用机械臂的达妙电机
-  CAN_Filter_Mask_Config(&hcan2,CAN_FILTER(16)|CAN_FIFO_0|CAN_STDID|CAN_DATA_TYPE,0x41,0x00);//配置滤波器
+  //总线舵机初始操作
 
+
+
+
+  HAL_Delay(300);
+  //HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//ID0CW转1000pwm
+  HAL_Delay(1500);
+  HAL_UART_Transmit_DMA(&huart6,Servo_Data_1,15);//ID1CW转1000pwm
+  HAL_Delay(1500);
+  //HAL_UART_Transmit_DMA(&huart6,Servo_Data_2,15);//ID2CW转1000pwm
+  HAL_Delay(1500);
+  //HAL_Delay(50);
+  //HAL_UART_Transmit_DMA(&huart6,Servo_temple_2,11);//先改1ID
+  //HAL_Delay(1000);
+  //HAL_UART_Transmit_DMA(&huart6,Servo_Data_2,15);//CW转1000pwm
+  //HAL_Delay(1500);
+  // HAL_UART_Transmit_DMA(&huart6,Change_Mode_CCW,10);//切换逆时针
+  // HAL_Delay(500);//这里等待 在上一个舵机操作完后发送下一个舵机模式切换代码 可以省去等待时间
+  // HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//逆时针转PWM1000
+  // HAL_Delay(1500);
+  // HAL_UART_Transmit_DMA(&huart6,Change_Mode_CW,10);//切换CW
+  // HAL_Delay(500);
+  // HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//CW转1000pwm
+
+  //注意这不是同一个舵机
+
+
+  //CAN2初始化代码
+  CAN_Init(&hcan1,User_CANCallback);//初始化CN1 准备使用机械臂的达妙电机
+  CAN_Init(&hcan2,User_CANCallback);//初始化CN2 准备使用大风车和yaw轴电机
+
+  //关于滤波器的配置 接收时 FIFO0和FIFO1 各自有三个邮箱 当头号邮箱未被读取时 后面的报文会按照顺序排到剩下的邮箱 防止报文丢失 可以人为将一个队列放重要的报文 一个放次要的报文
+  //FIF0 / FIFO1还要拿出一个来接收STM32上面发来的数据 现在暂时预计有4个DJI电机平均分配给两个FIFO用
+
+  CAN_Filter_Mask_Config(&hcan1,CAN_FILTER(1)|CAN_FIFO_0|CAN_STDID|CAN_DATA_TYPE,0x200,0x7F0);//配置滤波器 准备接收2006数据
+  CAN_Filter_Mask_Config(&hcan2,CAN_FILTER(16)|CAN_FIFO_1|CAN_STDID|CAN_DATA_TYPE,0x200,0x7F0);//配置滤波器 收3508数据
+  CAN_Filter_Mask_Config(&hcan2,CAN_FILTER(15)|CAN_FIFO_1|CAN_STDID|CAN_DATA_TYPE,0x010,0x7F0);//配置滤波器 收F103数据
   //遥控器初始化相关函数
-  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, RxData, 18);//开启遥控器数据接收的串口
+  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, (uint8_t*)RxData, 18);//开启遥控器数据接收的串口
   __HAL_DMA_DISABLE_IT(&hdma_usart1_rx,DMA_IT_HT);//关掉有关DMA的接收一半数据就触发的中断
 
   //舵机初始化代码
+  //还有待加入板机初始化代码
+  HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1);//扳机舵机初始化
   HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_1);//大风车舵机1初始化
   HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_2);//大风车舵机2初始化
   HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_3);//大风车舵机3初始化
   //初始化大风车舵机上电实际角度 具体角度看实际来调
-  __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_1,200.0f);//初始未上膛//200.0放飞镖 320夹飞镖
-  __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_2,600.0f);//初始未上膛//750放飞镖 600夹紧
-  __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_3,630.0f);//初始未上膛//630放飞镖 400夹紧  //
+  __HAL_TIM_SetCompare(&htim4, TIM_CHANNEL_1,780.0f);//初始未上膛
+  __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_1,320.0f);//初始未上膛//200.0放飞镖 320夹紧
+  __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_2,590.0f);//初始未上膛//750放飞镖 590夹紧
+  __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_3,450.0f);//初始未上膛//200放飞镖 450夹紧
 
   //初始化4310电机,变成位置模式
-  DM_Motor_Init(&hcan2,0x51,POSITION);
-  DM_Motor_Setposition(&hcan2,0x51,POSITION,0.0f,10.0f);//先让达妙电机上电回到0点
-  HAL_Delay(1500);
+  DM_Motor_Init(&hcan1,0x51,POSITION);
+  DM_Motor_Setposition(&hcan1,0x51,POSITION,0.0f,3.0f);//先让达妙电机上电回到0点
+  HAL_Delay(600);
+  DM_Motor_Setposition(&hcan1,0x51,POSITION,-(PI/3.0f),3.0f);//然后让电机转到60°的位置
+  HAL_Delay(500);
 
-  //初始化大疆电机2006
-  PID_Init(&DJI_2006_speed);
-  PID_Init(&DJI_2006_position);
+  //初始化大疆电机
+  PID_Init_Speed(&DJI_2006_speed);
+  PID_Init_Position(&DJI_2006_position);
+  PID_Init_Speed(&DJI_3508_speed);//准备初始化两个3508电机 但是我只用一个结构体 算出来的out直接同时发送给两个3508
+  PID_Init_Position(&DJI_3508_position);
+  //后续yaw轴电机 3508 还需要用到结构体
 
 
-  // DM_Motor_Init(&hcan2,0x51,SPEED);//初始化达妙电机,设置为位置模式 里面有HAL_Delay
-  // DM_Motor_Setspeed(&hcan2,0x51,SPEED,10.0f);//右,正方向/大风车的方向到时候具体看
   /* USER CODE END 2 */
 
   /* Init scheduler */

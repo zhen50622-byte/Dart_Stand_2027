@@ -35,8 +35,12 @@ enable_language(C ASM)
 add_executable(${CMAKE_PROJECT_NAME}
         FR_Task/Inc/Windmill_4310.h
         FR_Task/Src/Windmill_4310.c
-        FR_Task/Inc/Windmil_2006.h
-        FR_Task/Src/Windmill_2006.c)
+        FR_Task/Inc/PID_calculate.h
+        FR_Task/Src/PID_calculate.c
+        Others/Src/RC_remoto_control.c
+        Others/Inc/define_files.h
+        FR_Task/Inc/Timing_belt.h
+        FR_Task/Src/Timing_belt.c)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
@@ -52,9 +56,11 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
         DM_Motor/Src/DM_Motor.c
         My_Can/Src/drv_can.c
         FR_Task/Src/Windmill_4310.c
-        FR_Task/Src/Windmill_2006.c
+        FR_Task/Src/PID_calculate.c
+        FR_Task/Src/Timing_belt.c
         VOFA/Src/vofa.c
         PID/Src/PID.c
+        Others/Src/RC_remoto_control.c
 )
 
 # Add include paths

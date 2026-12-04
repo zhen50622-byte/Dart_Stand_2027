@@ -61,12 +61,19 @@ const osThreadAttr_t Task_4310_attributes = {
   .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
-/* Definitions for Task_2006 */
-osThreadId_t Task_2006Handle;
-const osThreadAttr_t Task_2006_attributes = {
-  .name = "Task_2006",
+/* Definitions for Task_PID_calcul */
+osThreadId_t Task_PID_calculHandle;
+const osThreadAttr_t Task_PID_calcul_attributes = {
+  .name = "Task_PID_calcul",
   .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal1,
+};
+/* Definitions for Task_Timing_bel */
+osThreadId_t Task_Timing_belHandle;
+const osThreadAttr_t Task_Timing_bel_attributes = {
+  .name = "Task_Timing_bel",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityNormal,
 };
 
 /* Private function prototypes -----------------------------------------------*/
@@ -76,7 +83,8 @@ const osThreadAttr_t Task_2006_attributes = {
 
 void StartDefaultTask(void *argument);
 void Task_4310_start(void *argument);
-void Task_2006_start(void *argument);
+void Task_PID_calculate_task(void *argument);
+void Task_Timing_belt_start(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -113,8 +121,11 @@ void MX_FREERTOS_Init(void) {
   /* creation of Task_4310 */
   Task_4310Handle = osThreadNew(Task_4310_start, NULL, &Task_4310_attributes);
 
-  /* creation of Task_2006 */
-  Task_2006Handle = osThreadNew(Task_2006_start, NULL, &Task_2006_attributes);
+  /* creation of Task_PID_calcul */
+  Task_PID_calculHandle = osThreadNew(Task_PID_calculate_task, NULL, &Task_PID_calcul_attributes);
+
+  /* creation of Task_Timing_bel */
+  Task_Timing_belHandle = osThreadNew(Task_Timing_belt_start, NULL, &Task_Timing_bel_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -162,22 +173,40 @@ __weak void Task_4310_start(void *argument)
   /* USER CODE END Task_4310_start */
 }
 
-/* USER CODE BEGIN Header_Task_2006_start */
+/* USER CODE BEGIN Header_Task_PID_calculate_task */
 /**
-* @brief Function implementing the Task_2006 thread.
+* @brief Function implementing the Task_PID_calcul thread.
 * @param argument: Not used
 * @retval None
 */
-/* USER CODE END Header_Task_2006_start */
-__weak void Task_2006_start(void *argument)
+/* USER CODE END Header_Task_PID_calculate_task */
+__weak void Task_PID_calculate_task(void *argument)
 {
-  /* USER CODE BEGIN Task_2006_start */
+  /* USER CODE BEGIN Task_PID_calculate_task */
   /* Infinite loop */
   for(;;)
   {
     osDelay(1);
   }
-  /* USER CODE END Task_2006_start */
+  /* USER CODE END Task_PID_calculate_task */
+}
+
+/* USER CODE BEGIN Header_Task_Timing_belt_start */
+/**
+* @brief Function implementing the Task_Timing_bel thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_Task_Timing_belt_start */
+__weak void Task_Timing_belt_start(void *argument)
+{
+  /* USER CODE BEGIN Task_Timing_belt_start */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END Task_Timing_belt_start */
 }
 
 /* Private application code --------------------------------------------------*/

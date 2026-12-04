@@ -9,9 +9,9 @@
 #include "tim.h"
 #include "math.h"
 #include "vofa.h"
-#include "Windmil_2006.h"
-#define PI 3.1415926f
-extern  float DM_4310_position;
+#include "PID_calculate.h"
+#include "define_files.h"
+extern  volatile float DM_4310_position;
 extern  uint32_t t0;
 extern  uint8_t Windmill_flag;
 extern  float Windmill_Target;
