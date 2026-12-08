@@ -79,6 +79,9 @@ extern uint8_t CAN2_0x2ff_Tx_Data[];
 
 extern uint8_t CAN1_0x220_Tx_Data[];
 
+/* ---- 达妙电机错误码（0x41 反馈） ---- */
+extern volatile uint8_t DM_ERR;   // = D[0] 高 4 位，按手册解析
+
 /* Exported function declarations ---------------------------------------------*/
 
 void CAN_Init(CAN_HandleTypeDef *hcan, CAN_Call_Back Callback_Function);

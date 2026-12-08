@@ -13,15 +13,15 @@
 
 #include "drv_can.h"
 #include "PID_calculate.h"
+#include "darts.h"
 /* Private macros ------------------------------------------------------------*/
-
-// 达妙 DM-J4310-2EC 电机参数（反馈帧定点数线性映射用）
-#define PMAX  25.0f    // 位置范围 上位机显示为25.0f
-#define VMAX  30.0f   // 速度范围 ±30.0f
 
 /* Private types -------------------------------------------------------------*/
 
 /* Private variables ---------------------------------------------------------*/
+
+/* ---- 达妙电机反馈（0x41）：只保留错误码 ---- */
+volatile uint8_t DM_ERR = 0;   // 错误码 = D[0] 高 4 位（按手册）
 
 Struct_CAN_Manage_Object CAN1_Manage_Object = {0};
 Struct_CAN_Manage_Object CAN2_Manage_Object = {0};
@@ -37,7 +37,7 @@ uint8_t CAN2_0x2ff_Tx_Data[8];
 
 uint8_t CAN1_0x220_Tx_Data[8];
 
-extern float DM_4310_position;
+extern volatile float DM_4310_position;
 /* flag_FIF0 已由 Windmil_2006.h 声明（volatile），此处不要重复声明，否则类型限定符冲突 */
 /* Private function declarations ---------------------------------------------*/
 
@@ -180,18 +180,6 @@ void TIM_CAN_PeriodElapsedCallback()
 }
 
 /**
- * @brief 无符号定点数 -> 浮点数（线性映射）
- * @param x_int 原始整数
- * @param x_min 范围最小值
- * @param x_max 范围最大值
- * @param bits  原始整数的位数
- */
-static float uint_to_float(int x_int, float x_min, float x_max, int bits)
-{
-    return (float)x_int * (x_max - x_min) / (float)((1 << bits) - 1) + x_min;
-}//解析达妙电机位置函数数
-
-/**
  * @brief HAL库CAN接收FIFO0中断
  *
  * @param hcan CAN编号
@@ -201,7 +189,7 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)//关于不同电
     CAN_RxHeaderTypeDef header;//定义
     uint8_t Receive_data[8];
     if (hcan->Instance != CAN1)
-        return;//确保是CAN2,关于如何让数据在CAN2上，将STM32接到A板CAN2就可以了，关于接收电机数据可以配置FIFO接收电机数据，但是要注意掩配置，否者全部数据都进进FIFO0
+        return;//确保是CAN1,关于如何让数据在CAN2上，将STM32接到A板CAN2就可以了，关于接收电机数据可以配置FIFO接收电机数据，但是要注意掩配置，否者全部数据都进进FIFO0
 
     while (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &header,Receive_data) == HAL_OK)//while 一直读取邮箱数据 然后立马更新标志位让3个电机的PID可以同时计算 防止一直进中断
     {
@@ -210,18 +198,15 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)//关于不同电
         if (header.RTR != CAN_RTR_DATA) continue;
         if (header.DLC != 8)            continue;
 
-        switch (header.StdId)//此为达妙电机的反馈数据
+        /* ---- 达妙电机反馈帧（0x41）：只取错误码 ---- */
+        if (header.StdId == 0x41)
         {
-        case 0x41 :
-            {
-                //不处理达妙电机数据
+            DM_ERR = (uint8_t)((Receive_data[0] >> 4) & 0x0F);   // 手册：ERR 在 D[0] 高 4 位
+            continue;
+        }
 
-                // // POS: D[1]=POS[15:8], D[2]=POS[7:0]，16位无符号定点 -> 线性映射到 [-PMAX, +PMAX] rad
-                // uint16_t pos_raw = ((uint16_t)Receive_data[1] << 8) | Receive_data[2];
-                // DM_4310_position = uint_to_float((int)pos_raw, -PMAX, PMAX, 16);
-                 break;
-            }
-
+        switch (header.StdId)//其余为DJI电机反馈
+        {
         case 0x201 :
             {
                 //此为板机电机的数据处理
@@ -296,6 +281,62 @@ void HAL_CAN_RxFifo1MsgPendingCallback(CAN_HandleTypeDef *hcan)
 
         switch (header.StdId)//此为达妙电机的反馈数据
         {
+        case 0x11:
+            D1_Data_Force.bytes[0] = Receive_data[0];
+            D1_Data_Force.bytes[1] = Receive_data[1];
+            D1_Data_Force.bytes[2] = Receive_data[2];
+            D1_Data_Force.bytes[3] = Receive_data[3];
+
+            D1_Data_Yaw.bytes[0] = Receive_data[4];
+            D1_Data_Yaw.bytes[1] = Receive_data[5];
+            D1_Data_Yaw.bytes[2] = Receive_data[6];
+            D1_Data_Yaw.bytes[3] = Receive_data[7];
+
+            Dart_ID_state = 0x11;
+
+            break;
+        case 0x12:
+            D2_Data_Force.bytes[0] = Receive_data[0];
+            D2_Data_Force.bytes[1] = Receive_data[1];
+            D2_Data_Force.bytes[2] = Receive_data[2];
+            D2_Data_Force.bytes[3] = Receive_data[3];
+
+            D2_Data_Yaw.bytes[0] = Receive_data[4];
+            D2_Data_Yaw.bytes[1] = Receive_data[5];
+            D2_Data_Yaw.bytes[2] = Receive_data[6];
+            D2_Data_Yaw.bytes[3] = Receive_data[7];
+
+            Dart_ID_state = 0x12;
+
+            break;
+        case 0x13:
+            D3_Data_Force.bytes[0] = Receive_data[0];
+            D3_Data_Force.bytes[1] = Receive_data[1];
+            D3_Data_Force.bytes[2] = Receive_data[2];
+            D3_Data_Force.bytes[3] = Receive_data[3];
+
+            D3_Data_Yaw.bytes[0] = Receive_data[4];
+            D3_Data_Yaw.bytes[1] = Receive_data[5];
+            D3_Data_Yaw.bytes[2] = Receive_data[6];
+            D3_Data_Yaw.bytes[3] = Receive_data[7];
+
+            Dart_ID_state = 0x13;
+
+            break;
+        case 0x14:
+            D4_Data_Force.bytes[0] = Receive_data[0];
+            D4_Data_Force.bytes[1] = Receive_data[1];
+            D4_Data_Force.bytes[2] = Receive_data[2];
+            D4_Data_Force.bytes[3] = Receive_data[3];
+
+            D4_Data_Yaw.bytes[0] = Receive_data[4];
+            D4_Data_Yaw.bytes[1] = Receive_data[5];
+            D4_Data_Yaw.bytes[2] = Receive_data[6];
+            D4_Data_Yaw.bytes[3] = Receive_data[7];
+
+            Dart_ID_state = 0x14;
+
+            break;
 
         case 0x201:
             {

@@ -61,6 +61,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
         VOFA/Src/vofa.c
         PID/Src/PID.c
         Others/Src/RC_remoto_control.c
+        Others/Src/darts.c
+        Wfly/Src/RC.c
 )
 
 # Add include paths
@@ -72,6 +74,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
         VOFA/Inc
         Others/Inc
         PID/Inc
+        Wfly/Inc
 )
 
 # Add project symbols (macros)

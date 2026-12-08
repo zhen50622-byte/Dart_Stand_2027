@@ -33,6 +33,7 @@
 #include "RC_remoto_control.h"
 #include "PID_calculate.h"
 #include "define_files.h"
+#include "RC.h"                 /* 天地飞 WBUS 解析（RC_USE_WBUS 切换） */
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -57,29 +58,22 @@
 //uint8_t flag_FIF0 = 0;//收到新帧后再处理角度,暂时设置一个变量
 
 uint8_t Servo_Data_0[15] = {
-  '#', '0', '0', '0', 'P', '1', '0', '0', '0', 'T', '1', '0', '0', '0', '!'
-};
-uint8_t Servo_Data_0_2[15] = {
-  '#', '0', '0', '0', 'P', '0', '5', '0', '0', 'T', '1', '0', '0', '0', '!'
+  '#', '0', '0', '0', 'P', '1', '0', '0', '0', 'T', '0', '6', '5', '0', '!'
 };
 uint8_t Servo_Data_1[15] = {
-  '#', '0', '0', '1', 'P', '1', '0', '0', '0', 'T', '1', '0', '0', '0', '!'
+  '#', '0', '0', '1', 'P', '1', '0', '0', '0', 'T', '0', '6', '5', '0', '!'
 };
 uint8_t Servo_Data_2[15] = {
-  '#', '0', '0', '2', 'P', '1', '0', '0', '0', 'T', '1', '0', '0', '0', '!'
+  '#', '0', '0', '2', 'P', '1', '0', '0', '0', 'T', '0', '6', '5', '0', '!'
 };
-uint8_t Servo_Data_2_2[15] = {
-  '#', '0', '0', '2', 'P', '0', '0', '0', '0', 'T', '1', '0', '0', '0', '!'
-};
-
-uint8_t Servo_temple_1[11] = {
-  '#', '0', '0', '0', 'P', 'I', 'D', '0', '0', '1', '!'
-};
-uint8_t Servo_temple_2[11] = {
-  '#', '0', '0', '0', 'P', 'I', 'D', '0', '0', '2', '!'
-};
-uint8_t Change_Mode_CW[10] = {'#', '0', '0', '0', 'P', 'M', 'O', 'D', '1', '!'};
-uint8_t Change_Mode_CCW[10] = {'#', '0', '0', '0', 'P', 'M', 'O', 'D', '2', '!'};
+// uint8_t Servo_temple_1[11] = {
+//   '#', '0', '0', '0', 'P', 'I', 'D', '0', '0', '1', '!'
+// };
+// uint8_t Servo_temple_2[11] = {
+//   '#', '0', '0', '0', 'P', 'I', 'D', '0', '0', '2', '!'
+// };
+// uint8_t Change_Mode_CW[10] = {'#', '0', '0', '0', 'P', 'M', 'O', 'D', '1', '!'};
+// uint8_t Change_Mode_CCW[10] = {'#', '0', '0', '0', 'P', 'M', 'O', 'D', '2', '!'};
 
 /* USER CODE END PV */
 
@@ -98,11 +92,23 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 {
   if(huart==&huart1)
   {
+#if RC_USE_WBUS
+    /* ---- 天地飞 W.BUS：先存字节，再找帧解析 ---- */
+    RC_Feed(RC_DmaBuf(), Size);
+    (void)RC_Parse();
+    HAL_UARTEx_ReceiveToIdle_DMA(&huart1, RC_DmaBuf(), RC_DmaSize());//持续接收数据
+
+
+
+
+#else
+    /* ---- 大疆 DBUS：一帧固定 18 字节 ---- */
     if (Size==18)//判断是否接收的是完整的数据据
     {
       RemoteDataProcess(RxData);
     }
     HAL_UARTEx_ReceiveToIdle_DMA(&huart1, (uint8_t*)RxData, 18);//持续接收数据
+#endif
     __HAL_DMA_DISABLE_IT(&hdma_usart1_rx,DMA_IT_HT);//关掉半字节触发中断
   }
 }
@@ -153,25 +159,25 @@ int main(void)
 
 
 
-  HAL_Delay(300);
-  //HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//ID0CW转1000pwm
-  HAL_Delay(1500);
-  HAL_UART_Transmit_DMA(&huart6,Servo_Data_1,15);//ID1CW转1000pwm
-  HAL_Delay(1500);
-  //HAL_UART_Transmit_DMA(&huart6,Servo_Data_2,15);//ID2CW转1000pwm
-  HAL_Delay(1500);
-  //HAL_Delay(50);
-  //HAL_UART_Transmit_DMA(&huart6,Servo_temple_2,11);//先改1ID
-  //HAL_Delay(1000);
-  //HAL_UART_Transmit_DMA(&huart6,Servo_Data_2,15);//CW转1000pwm
-  //HAL_Delay(1500);
-  // HAL_UART_Transmit_DMA(&huart6,Change_Mode_CCW,10);//切换逆时针
-  // HAL_Delay(500);//这里等待 在上一个舵机操作完后发送下一个舵机模式切换代码 可以省去等待时间
-  // HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//逆时针转PWM1000
+  // HAL_Delay(300);
+  // //HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//ID0CW转1000pwm
   // HAL_Delay(1500);
-  // HAL_UART_Transmit_DMA(&huart6,Change_Mode_CW,10);//切换CW
-  // HAL_Delay(500);
-  // HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//CW转1000pwm
+  // HAL_UART_Transmit_DMA(&huart6,Servo_Data_1,15);//ID1CW转1000pwm
+  // HAL_Delay(1500);
+  // //HAL_UART_Transmit_DMA(&huart6,Servo_Data_2,15);//ID2CW转1000pwm
+  // HAL_Delay(1500);
+  // //HAL_Delay(50);
+  // //HAL_UART_Transmit_DMA(&huart6,Servo_temple_2,11);//先改1ID
+  // //HAL_Delay(1000);
+  // //HAL_UART_Transmit_DMA(&huart6,Servo_Data_2,15);//CW转1000pwm
+  // //HAL_Delay(1500);
+  // // HAL_UART_Transmit_DMA(&huart6,Change_Mode_CCW,10);//切换逆时针
+  // // HAL_Delay(500);//这里等待 在上一个舵机操作完后发送下一个舵机模式切换代码 可以省去等待时间
+  // // HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//逆时针转PWM1000
+  // // HAL_Delay(1500);
+  // // HAL_UART_Transmit_DMA(&huart6,Change_Mode_CW,10);//切换CW
+  // // HAL_Delay(500);
+  // // HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//CW转1000pwm
 
   //注意这不是同一个舵机
 
@@ -183,19 +189,28 @@ int main(void)
   //关于滤波器的配置 接收时 FIFO0和FIFO1 各自有三个邮箱 当头号邮箱未被读取时 后面的报文会按照顺序排到剩下的邮箱 防止报文丢失 可以人为将一个队列放重要的报文 一个放次要的报文
   //FIF0 / FIFO1还要拿出一个来接收STM32上面发来的数据 现在暂时预计有4个DJI电机平均分配给两个FIFO用
 
-  CAN_Filter_Mask_Config(&hcan1,CAN_FILTER(1)|CAN_FIFO_0|CAN_STDID|CAN_DATA_TYPE,0x200,0x7F0);//配置滤波器 准备接收2006数据
-  CAN_Filter_Mask_Config(&hcan2,CAN_FILTER(16)|CAN_FIFO_1|CAN_STDID|CAN_DATA_TYPE,0x200,0x7F0);//配置滤波器 收3508数据
+  CAN_Filter_Mask_Config(&hcan1,CAN_FILTER(1)|CAN_FIFO_0|CAN_STDID|CAN_DATA_TYPE,0x200,0x7F0);//配置滤波器 准备接收2006数据 大风车
+  CAN_Filter_Mask_Config(&hcan1,CAN_FILTER(2)|CAN_FIFO_0|CAN_STDID|CAN_DATA_TYPE,0x041,0x7FF);//配置滤波器 接收达妙电机反馈(0x41) 调试用
+  CAN_Filter_Mask_Config(&hcan2,CAN_FILTER(16)|CAN_FIFO_1|CAN_STDID|CAN_DATA_TYPE,0x200,0x7F0);//配置滤波器 收3508数据 同步带
   CAN_Filter_Mask_Config(&hcan2,CAN_FILTER(15)|CAN_FIFO_1|CAN_STDID|CAN_DATA_TYPE,0x010,0x7F0);//配置滤波器 收F103数据
   //遥控器初始化相关函数
+#if RC_USE_WBUS
+  RC_Init();
+  HAL_UARTEx_ReceiveToIdle_DMA(&huart1, RC_DmaBuf(), RC_DmaSize());//开启遥控器数据接收的串口
+#else
   HAL_UARTEx_ReceiveToIdle_DMA(&huart1, (uint8_t*)RxData, 18);//开启遥控器数据接收的串口
+#endif
   __HAL_DMA_DISABLE_IT(&hdma_usart1_rx,DMA_IT_HT);//关掉有关DMA的接收一半数据就触发的中断
 
   //舵机初始化代码
   //还有待加入板机初始化代码
   HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1);//扳机舵机初始化
-  HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_1);//大风车舵机1初始化
-  HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_2);//大风车舵机2初始化
-  HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_3);//大风车舵机3初始化
+
+  // HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_1);//大风车舵机1初始化
+  // HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_2);//大风车舵机2初始化
+  // HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_3);//大风车舵机3初始化
+  //换成总线舵机之后 舵机上电自动初始化
+
   //初始化大风车舵机上电实际角度 具体角度看实际来调
   __HAL_TIM_SetCompare(&htim4, TIM_CHANNEL_1,780.0f);//初始未上膛
   __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_1,320.0f);//初始未上膛//200.0放飞镖 320夹紧
