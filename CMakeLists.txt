@@ -40,7 +40,9 @@ add_executable(${CMAKE_PROJECT_NAME}
         Others/Src/RC_remoto_control.c
         Others/Inc/define_files.h
         FR_Task/Inc/Timing_belt.h
-        FR_Task/Src/Timing_belt.c)
+        FR_Task/Src/Timing_belt.c
+        FR_Task/Src/Micro_Switch.c
+        FR_Task/Inc/Micro_Switch.h)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
@@ -63,6 +65,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
         Others/Src/RC_remoto_control.c
         Others/Src/darts.c
         Wfly/Src/RC.c
+        FR_Task/Src/Micro_Switch.c
 )
 
 # Add include paths

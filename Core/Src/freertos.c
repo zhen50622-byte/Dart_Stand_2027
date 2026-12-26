@@ -66,7 +66,7 @@ osThreadId_t Task_PID_calculHandle;
 const osThreadAttr_t Task_PID_calcul_attributes = {
   .name = "Task_PID_calcul",
   .stack_size = 128 * 4,
-  .priority = (osPriority_t) osPriorityNormal1,
+  .priority = (osPriority_t) osPriorityNormal2,
 };
 /* Definitions for Task_Timing_bel */
 osThreadId_t Task_Timing_belHandle;
@@ -74,6 +74,13 @@ const osThreadAttr_t Task_Timing_bel_attributes = {
   .name = "Task_Timing_bel",
   .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityNormal,
+};
+/* Definitions for Micro_Switch */
+osThreadId_t Micro_SwitchHandle;
+const osThreadAttr_t Micro_Switch_attributes = {
+  .name = "Micro_Switch",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityNormal1,
 };
 
 /* Private function prototypes -----------------------------------------------*/
@@ -85,6 +92,7 @@ void StartDefaultTask(void *argument);
 void Task_4310_start(void *argument);
 void Task_PID_calculate_task(void *argument);
 void Task_Timing_belt_start(void *argument);
+void Micro_Switch_begin(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -126,6 +134,9 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of Task_Timing_bel */
   Task_Timing_belHandle = osThreadNew(Task_Timing_belt_start, NULL, &Task_Timing_bel_attributes);
+
+  /* creation of Micro_Switch */
+  Micro_SwitchHandle = osThreadNew(Micro_Switch_begin, NULL, &Micro_Switch_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -207,6 +218,24 @@ __weak void Task_Timing_belt_start(void *argument)
     osDelay(1);
   }
   /* USER CODE END Task_Timing_belt_start */
+}
+
+/* USER CODE BEGIN Header_Micro_Switch_begin */
+/**
+* @brief Function implementing the Micro_Switch thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_Micro_Switch_begin */
+__weak void Micro_Switch_begin(void *argument)
+{
+  /* USER CODE BEGIN Micro_Switch_begin */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END Micro_Switch_begin */
 }
 
 /* Private application code --------------------------------------------------*/

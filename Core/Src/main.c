@@ -66,14 +66,8 @@ uint8_t Servo_Data_1[15] = {
 uint8_t Servo_Data_2[15] = {
   '#', '0', '0', '2', 'P', '1', '0', '0', '0', 'T', '0', '6', '5', '0', '!'
 };
-// uint8_t Servo_temple_1[11] = {
-//   '#', '0', '0', '0', 'P', 'I', 'D', '0', '0', '1', '!'
-// };
-// uint8_t Servo_temple_2[11] = {
-//   '#', '0', '0', '0', 'P', 'I', 'D', '0', '0', '2', '!'
-// };
-// uint8_t Change_Mode_CW[10] = {'#', '0', '0', '0', 'P', 'M', 'O', 'D', '1', '!'};
-// uint8_t Change_Mode_CCW[10] = {'#', '0', '0', '0', 'P', 'M', 'O', 'D', '2', '!'};
+
+extern volatile float Windmill_Target ;//4310 位置目标的变量
 
 /* USER CODE END PV */
 
@@ -160,11 +154,12 @@ int main(void)
 
 
   // HAL_Delay(300);
-  // //HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//ID0CW转1000pwm
-  // HAL_Delay(1500);
+  // HAL_UART_Transmit_DMA(&huart6,Servo_Data_0,15);//ID0CW转1000pwm
+  // HAL_Delay(1000);
   // HAL_UART_Transmit_DMA(&huart6,Servo_Data_1,15);//ID1CW转1000pwm
-  // HAL_Delay(1500);
-  // //HAL_UART_Transmit_DMA(&huart6,Servo_Data_2,15);//ID2CW转1000pwm
+  // HAL_Delay(1000);
+  // HAL_UART_Transmit_DMA(&huart6,Servo_Data_2,15);//ID2CW转1000pwm
+
   // HAL_Delay(1500);
   // //HAL_Delay(50);
   // //HAL_UART_Transmit_DMA(&huart6,Servo_temple_2,11);//先改1ID
@@ -205,30 +200,36 @@ int main(void)
   //舵机初始化代码
   //还有待加入板机初始化代码
   HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1);//扳机舵机初始化
-
-  // HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_1);//大风车舵机1初始化
-  // HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_2);//大风车舵机2初始化
-  // HAL_TIM_PWM_Start(&htim5, TIM_CHANNEL_3);//大风车舵机3初始化
   //换成总线舵机之后 舵机上电自动初始化
 
   //初始化大风车舵机上电实际角度 具体角度看实际来调
-  __HAL_TIM_SetCompare(&htim4, TIM_CHANNEL_1,780.0f);//初始未上膛
-  __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_1,320.0f);//初始未上膛//200.0放飞镖 320夹紧
-  __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_2,590.0f);//初始未上膛//750放飞镖 590夹紧
-  __HAL_TIM_SetCompare(&htim5, TIM_CHANNEL_3,450.0f);//初始未上膛//200放飞镖 450夹紧
+  __HAL_TIM_SetCompare(&htim4, TIM_CHANNEL_1,1800.0f);//舵机激发参数1200.0f 舵机未激发参数1800
 
   //初始化4310电机,变成位置模式
-  DM_Motor_Init(&hcan1,0x51,POSITION);
-  DM_Motor_Setposition(&hcan1,0x51,POSITION,0.0f,3.0f);//先让达妙电机上电回到0点
+  DM_Motor_Init(&hcan1,DM_WINDMILL_ID,POSITION);
+  DM_Motor_Setposition(&hcan1,DM_WINDMILL_ID,POSITION,0.0f,3.0f);//先让达妙电机上电回到0点
   HAL_Delay(600);
-  DM_Motor_Setposition(&hcan1,0x51,POSITION,-(PI/3.0f),3.0f);//然后让电机转到60°的位置
-  HAL_Delay(500);
+  Windmill_Target = -(PI/3.0f);
+  DM_Motor_Setposition(&hcan1,DM_WINDMILL_ID,POSITION,Windmill_Target,3.0f);//然后让电机转到60°的位置
+  //HAL_Delay(500);
 
   //初始化大疆电机
   PID_Init_Speed(&DJI_2006_speed);
   PID_Init_Position(&DJI_2006_position);
-  PID_Init_Speed(&DJI_3508_speed);//准备初始化两个3508电机 但是我只用一个结构体 算出来的out直接同时发送给两个3508
+  PID_Init_Speed(&DJI_3508_speed);
   PID_Init_Position(&DJI_3508_position);
+  PID_Init_Speed(&DJI_2006_speed_0);
+  PID_Init_Position(&DJI_2006_position_0);
+  PID_Init_Speed(&DJI_3508_speed_0);
+  PID_Init_Position(&DJI_3508_position_0);
+  PID_Init_Speed(&DJI_3508_speed_1);
+  PID_Init_Position(&DJI_3508_position_1);
+  //以下上上电自动校准程序 直到这些电机碰到微动开关
+   DJI_2006_speed.target_speed = 50.0f;//顺时针轴端
+   DJI_2006_speed_0.target_speed = -100.0f;//顺时针轴端
+   DJI_3508_speed.target_speed = -100.0f;//同步带电机一个正向转 一个方向转 因为安装的时候同步带电机输出轴是对着的 轴端逆时针
+   DJI_3508_speed_0.target_speed = 100.0f;//注意这是输出轴的转速 输出端顺时针转
+   //DJI_3508_speed_1.target_speed = 100.0f;
   //后续yaw轴电机 3508 还需要用到结构体
 
 

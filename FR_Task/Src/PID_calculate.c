@@ -3,6 +3,8 @@
 // 此文件为专门计算PID的文件 任务优先级最高 后面会考虑加上 临界区防止被中断打断 但是现在的本地拷贝可以达到同样的目的
 #include "cmsis_os2.h"
 #include "PID_calculate.h"
+#include "RC.h"
+#include "math.h"
 /* ---- 全局变量定义（Windmil_2006.h 里已 extern 声明，定义必须放文件作用域） ---- */
 //大风车2006电机 ID为0x202 CAN1
 PID_Struct_Speed DJI_2006_speed = {0};//2006 速度变量初始化 里面包含上次误差和累加误差
@@ -23,7 +25,7 @@ PID_Struct_Position DJI_3508_position_1 = {0};
 uint16_t raw = 0;
 float rotor_deg = 0.0f;
 int16_t cmd = 0;
-volatile uint8_t flag_2006 = 0;
+volatile uint8_t flag_2006 = 1;
 volatile uint8_t flag_2006_0 = 0;
 volatile uint8_t flag_3508 = 0;
 volatile uint8_t flag_3508_0 = 0;
@@ -41,6 +43,24 @@ uint8_t first_sample_3508_1  = 0;
 
 uint8_t Send_Data_to_Motor_CAN1 [8] = {0};
 uint8_t Send_Data_to_Motor_CAN2 [8] = {0};
+
+
+//以下变量为所有电机(除了4310电机以为)被允许切换为为位置模式的标志位
+volatile uint8_t to_position_2006 = 0;
+volatile uint8_t to_position_2006_0 = 0;
+volatile uint8_t to_position_3508 = 0;
+volatile uint8_t to_position_3508_0 = 0;
+volatile uint8_t to_position_3508_1 = 1;
+
+//以下为各个电机的标定零点
+volatile float zero_position_2006 = 0.0f;//大风车
+volatile float zero_position_2006_0 = 0.0f;//板机
+volatile float zero_position_3508 = 0.0f;//同步带0x201
+volatile float zero_position_3508_0 =0.0f;//同步带0x203
+volatile float zero_position_3508_1 = 0.0f;//yaw3508
+
+//电机失控标志位
+volatile uint8_t Motor_Stop = 0;
 
 void Task_PID_calculate_task(void *argument)//将所有PID计算一遍
 {
@@ -68,16 +88,24 @@ void Task_PID_calculate_task(void *argument)//将所有PID计算一遍
                 DJI_2006_position.angle_last = rotor_deg;
                 DJI_2006_position.actuall_position = (rotor_deg + (float)DJI_2006_position.record_flag * 360.0f) / 36.0f; // 输出轴多圈角度 36.0f是2006的减速比
                 flag_FIF0 = 0;
-                //外环速度环代码
-                DJI_2006_speed.target_speed = PID_SET_Position(&DJI_2006_position,DJI_2006_position.target_position,DJI_2006_position.actuall_position,5.6f,0.0f,127.0f,5000.0f,485.0f);
-                //内环速度环代码
-                DJI_2006_speed.actuall_speed = DJI_2006_speed.actuall_speed_raw/36.0f;//此为转子速度
-                DJI_2006_speed.Iner_output = PID_SET_Speed(&DJI_2006_speed,DJI_2006_speed.target_speed,DJI_2006_speed.actuall_speed,57.12f,0.15f,0.0f,8000.0f,8000.0f);
-                cmd = (int16_t)DJI_2006_speed.Iner_output;
-                Send_Data_to_Motor_CAN1[2] = (uint8_t)(cmd >> 8);//数组第几个得看ID是多少
-                Send_Data_to_Motor_CAN1[3] = (uint8_t)(cmd & 0xFF);
-                //CAN_Send_Data(&hcan1, 0x200, Send_Data_to_Motor_CAN1, 8);
-                flag_2006 = 0;
+                if (to_position_2006 == 0)
+                {
+                    //以归零速度找开关
+                }
+                else if (to_position_2006 == 1)
+                {
+                    //外环速度环代码
+                    DJI_2006_speed.target_speed = PID_SET_Position(&DJI_2006_position,DJI_2006_position.target_position,DJI_2006_position.actuall_position,5.6f,0.0f,127.0f,5000.0f,400.0f);
+                }
+                    //内环速度环代码
+                    DJI_2006_speed.actuall_speed = DJI_2006_speed.actuall_speed_raw/36.0f;//此为转子速度
+                    DJI_2006_speed.Iner_output = PID_SET_Speed(&DJI_2006_speed,DJI_2006_speed.target_speed,DJI_2006_speed.actuall_speed,57.12f,0.15f,0.0f,8000.0f,7000.0f);
+                    cmd = (int16_t)DJI_2006_speed.Iner_output;
+                    Send_Data_to_Motor_CAN1[2] = (uint8_t)(cmd >> 8);//数组第几个得看ID是多少
+                    Send_Data_to_Motor_CAN1[3] = (uint8_t)(cmd & 0xFF);
+                    //CAN_Send_Data(&hcan1, 0x200, Send_Data_to_Motor_CAN1, 8);
+                    flag_2006 = 0;
+
             }
 
             if (flag_2006_0 == 1)
@@ -99,11 +127,24 @@ void Task_PID_calculate_task(void *argument)//将所有PID计算一遍
                 DJI_2006_position_0.angle_last = rotor_deg;
                 DJI_2006_position_0.actuall_position = (rotor_deg + (float)DJI_2006_position_0.record_flag * 360.0f) / 36.0f; // 输出轴多圈角度 36.0f是2006的减速比
                 flag_FIF0 = 0;
-                //外环速度环代码
-                DJI_2006_speed_0.target_speed = PID_SET_Position(&DJI_2006_position_0,DJI_2006_position_0.target_position,DJI_2006_position_0.actuall_position,5.6f,0.0f,127.0f,5000.0f,485.0f);
+                if (to_position_2006_0 == 0)
+                {
+                    //DJI_2006_speed_0.target_speed = 200.0f;
+                }
+                else if (to_position_2006 == 1 && to_position_2006_0 == 1 &&
+                     to_position_3508 == 1 && to_position_3508_0 == 1 &&
+                     to_position_3508_1 == 1 && g_rc.ch[4] > 300 && g_rc.ch[4] < 600)//所有电机都到达起始位置 且为手动挡时
+                {
+                    //目标速度由拨杆确定
+                }
+                else
+                {
+                    //外环速度环代码
+                    DJI_2006_speed_0.target_speed = PID_SET_Position(&DJI_2006_position_0,DJI_2006_position_0.target_position,DJI_2006_position_0.actuall_position,4.1f,0.0f,95.0f,5000.0f,200.0f);
+                }
                 //内环速度环代码
                 DJI_2006_speed_0.actuall_speed = DJI_2006_speed_0.actuall_speed_raw/36.0f;//此为转子速度
-                DJI_2006_speed_0.Iner_output = PID_SET_Speed(&DJI_2006_speed_0,DJI_2006_speed_0.target_speed,DJI_2006_speed_0.actuall_speed,57.12f,0.15f,0.0f,8000.0f,8000.0f);
+                DJI_2006_speed_0.Iner_output = PID_SET_Speed(&DJI_2006_speed_0,DJI_2006_speed_0.target_speed,DJI_2006_speed_0.actuall_speed,30.00f,0.08f,0.0f,7000.0f,7000.0f);
                 cmd = (int16_t)DJI_2006_speed_0.Iner_output;
                 Send_Data_to_Motor_CAN1[0] = (uint8_t)(cmd >> 8);//数组第几个得看ID是多少
                 Send_Data_to_Motor_CAN1[1] = (uint8_t)(cmd & 0xFF);
@@ -131,10 +172,32 @@ void Task_PID_calculate_task(void *argument)//将所有PID计算一遍
                 DJI_3508_position_1.actuall_position = (rotor_deg + (float)DJI_3508_position_1.record_flag * 360.0f) / 19.0f; // 输出轴多圈角度 19.0f是3508的减速比
                 flag_FIF0 = 0;//需要更改
                 //外环速度环代码
-                DJI_3508_speed_1.target_speed = PID_SET_Position(&DJI_3508_position_1,DJI_3508_position_1.target_position,DJI_3508_position_1.actuall_position,1.0f,0.0f,0.0f,5000.0f,7000.0f);
+                if (to_position_3508_1 == 0)
+                {
+                    //DJI_3508_speed_1.target_speed = 1000.0f;
+                }
+                else if (to_position_2006 == 1 && to_position_2006_0 == 1 &&
+                     to_position_3508 == 1 && to_position_3508_0 == 1 &&
+                     to_position_3508_1 == 1 && g_rc.ch[4] > 300 && g_rc.ch[4] < 600)//所有电机都到达起始位置 且为手动挡时
+                {
+                    //目标速度由拨杆确定
+                }
+                else
+                {
+                    if (fabsf(DJI_3508_position_1.target_position - DJI_3508_position_1.actuall_position) < 0.7f &&
+                        fabsf(DJI_3508_speed_1.actuall_speed) < 7.0f)
+                    {
+                        DJI_3508_speed_1.target_speed = 0.0f;
+                        DJI_3508_speed_1.error_accumulate = 0.0f;
+                    }
+                    else
+                    {
+                        DJI_3508_speed_1.target_speed = PID_SET_Position(&DJI_3508_position_1,DJI_3508_position_1.target_position,DJI_3508_position_1.actuall_position,7.5f,0.0f,80.0f,5000.0f,350.0f);//KP5.5
+                    }
+                }
                 //内环速度环代码
                 DJI_3508_speed_1.actuall_speed = DJI_3508_speed_1.actuall_speed_raw/19.0f;//此为转子速度
-                DJI_3508_speed_1.Iner_output = PID_SET_Speed(&DJI_3508_speed_1,DJI_3508_speed_1.target_speed,DJI_3508_speed_1.actuall_speed,2.12f,0.0f,0.0f,8000.0f,8000.0f);
+                DJI_3508_speed_1.Iner_output = PID_SET_Speed(&DJI_3508_speed_1,DJI_3508_speed_1.target_speed,DJI_3508_speed_1.actuall_speed,71.5f,0.35f,0.0f,7000.0f,8000.0f);
                 cmd = (int16_t)DJI_3508_speed_1.Iner_output;
                 Send_Data_to_Motor_CAN1[4] = (uint8_t)(cmd >> 8);//数组第几个得看ID是多少
                 Send_Data_to_Motor_CAN1[5] = (uint8_t)(cmd & 0xFF);
@@ -162,10 +225,17 @@ void Task_PID_calculate_task(void *argument)//将所有PID计算一遍
                 DJI_3508_position.actuall_position = (rotor_deg + (float)DJI_3508_position.record_flag * 360.0f) / 19.0f; // 输出轴多圈角度 19.0f是3508的减速比
                 flag_FIF0 = 0;//需要更改
                 //外环速度环代码
-                DJI_3508_speed.target_speed = PID_SET_Position(&DJI_3508_position,DJI_3508_position.target_position,DJI_3508_position.actuall_position,1.5f,0.0f,0.0f,5000.0f,7000.0f);
+                if (to_position_3508 == 0)
+                {
+                    //DJI_3508_speed.target_speed = 1000.0f;
+                }
+                else if (to_position_3508 == 1)
+                {
+                    DJI_3508_speed.target_speed = PID_SET_Position(&DJI_3508_position,DJI_3508_position.target_position,DJI_3508_position.actuall_position,26.5f,0.0f,55.0f,5000.0f,110.0f);//22.5
+                }
                 //内环速度环代码
                 DJI_3508_speed.actuall_speed = DJI_3508_speed.actuall_speed_raw/19.0f;//此为转子速度
-                DJI_3508_speed.Iner_output = PID_SET_Speed(&DJI_3508_speed,DJI_3508_speed.target_speed,DJI_3508_speed.actuall_speed,2.12f,0.0f,0.0f,8000.0f,8000.0f);
+                DJI_3508_speed.Iner_output = PID_SET_Speed(&DJI_3508_speed,DJI_3508_speed.target_speed,DJI_3508_speed.actuall_speed,85.0f,0.9f,0.0f,15000.0f,12000.0f);
                 cmd = (int16_t)DJI_3508_speed.Iner_output;
                 Send_Data_to_Motor_CAN2[0] = (uint8_t)(cmd >> 8);//数组第几个得看ID是多少
                 Send_Data_to_Motor_CAN2[1] = (uint8_t)(cmd & 0xFF);
@@ -191,11 +261,18 @@ void Task_PID_calculate_task(void *argument)//将所有PID计算一遍
                 DJI_3508_position_0.angle_last = rotor_deg;
                 DJI_3508_position_0.actuall_position = (rotor_deg + (float)DJI_3508_position_0.record_flag * 360.0f) / 19.0f; // 输出轴多圈角度 19.0f是3508的减速比
                 flag_FIF0 = 0;
-                //外环速度环代码
-                DJI_3508_speed_0.target_speed = PID_SET_Position(&DJI_3508_position_0,DJI_3508_position_0.target_position,DJI_3508_position_0.actuall_position,1.5f,0.0f,0.0f,5000.0f,5000.0f);
+                if (to_position_3508_0 == 0)
+                {
+                    //DJI_3508_speed_0.target_speed = 1000.0f;
+                }
+                else if (to_position_3508_0 == 1)
+                {
+                    //外环速度环代码
+                    DJI_3508_speed_0.target_speed = PID_SET_Position(&DJI_3508_position_0,DJI_3508_position_0.target_position,DJI_3508_position_0.actuall_position,26.5f,0.0f,55.0f,5000.0f,110.0f);
+                }
                 //内环速度环代码
                 DJI_3508_speed_0.actuall_speed = DJI_3508_speed_0.actuall_speed_raw/19.0f;//此为转子速度
-                DJI_3508_speed_0.Iner_output = PID_SET_Speed(&DJI_3508_speed_0,DJI_3508_speed_0.target_speed,DJI_3508_speed_0.actuall_speed,2.12f,0.0f,0.0f,8000.0f,8000.0f);//先暂时套用这套参数 后面细调
+                DJI_3508_speed_0.Iner_output = PID_SET_Speed(&DJI_3508_speed_0,DJI_3508_speed_0.target_speed,DJI_3508_speed_0.actuall_speed,85.0f,0.9f,0.0f,15000.0f,12000.0f);//先暂时套用这套参数 后面细调
                 cmd = (int16_t)DJI_3508_speed_0.Iner_output;
                 Send_Data_to_Motor_CAN2[4] = (uint8_t)(cmd >> 8);//数组第几个得看ID是多少
                 Send_Data_to_Motor_CAN2[5] = (uint8_t)(cmd & 0xFF);
@@ -203,8 +280,19 @@ void Task_PID_calculate_task(void *argument)//将所有PID计算一遍
                 flag_3508_0 = 0;
             }
         }
-        CAN_Send_Data(&hcan1, 0x200, Send_Data_to_Motor_CAN1, 8);
-        CAN_Send_Data(&hcan2, 0x200, Send_Data_to_Motor_CAN2, 8);
+        if (Motor_Stop == 0)
+        {
+            //电机还没有撞到限位 可以发送指令
+            CAN_Send_Data(&hcan1, 0x200, Send_Data_to_Motor_CAN1, 8);
+            CAN_Send_Data(&hcan2, 0x200, Send_Data_to_Motor_CAN2, 8);
+        }
+        else if (Motor_Stop == 1)
+        {
+            static uint8_t zero_data[8] = {0};
+            CAN_Send_Data(&hcan1, 0x200, zero_data, 8);
+            CAN_Send_Data(&hcan2, 0x200, zero_data, 8);
+        }
+
         osDelay(1);//严格将计算频率控制在1ms 该任务的任务优先级最高
     }
 }

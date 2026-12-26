@@ -169,11 +169,11 @@ uint8_t RC_Parse(void)
         g_rc.len = (uint16_t)(g_rc.len - used);
 
         //在这里插入遥控器相关代码
-        if (g_rc.ch[2] < 1024)//向上拨左摇杆，
+        if (g_rc.ch[2] > 100 && g_rc.ch[2] < 800)//向上拨左摇杆，
         {
             flag_RC=1;
         }
-        else if (g_rc.ch[2] > 1024)//向下拨左摇杆
+        else if (g_rc.ch[2] > 1250)//向下拨左摇杆
         {
             flag_RC=0;
         }

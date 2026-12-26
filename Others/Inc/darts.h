@@ -10,17 +10,17 @@ typedef union {
     uint8_t bytes[4];
 } Dart_FloatBytes;//将飞镖参数设为联合体
 
-extern  Dart_FloatBytes D1_Data_Force;
-extern  Dart_FloatBytes D1_Data_Yaw;
+extern volatile Dart_FloatBytes D1_Data_Force;
+extern volatile Dart_FloatBytes D1_Data_Yaw;
 
-extern Dart_FloatBytes D2_Data_Force;
-extern Dart_FloatBytes D2_Data_Yaw;
+extern volatile Dart_FloatBytes D2_Data_Force;
+extern volatile Dart_FloatBytes D2_Data_Yaw;
 
-extern Dart_FloatBytes D3_Data_Force;
-extern Dart_FloatBytes D3_Data_Yaw;
+extern volatile Dart_FloatBytes D3_Data_Force;
+extern volatile Dart_FloatBytes D3_Data_Yaw;
 
-extern Dart_FloatBytes D4_Data_Force;
-extern Dart_FloatBytes D4_Data_Yaw;
+extern volatile Dart_FloatBytes D4_Data_Force;
+extern volatile Dart_FloatBytes D4_Data_Yaw;
 
-extern uint8_t Dart_ID_state;
+extern volatile uint8_t Dart_ID_state;
 #endif //OLD_DART_STAND_DARTS_H
